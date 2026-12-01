@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberwood — survive the night</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10160e; }
+  #wrap { position: fixed; inset: 0; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .panel { position: absolute; background: rgba(16, 24, 14, 0.72); border: 1px solid rgba(242, 232, 201, 0.25);
+    border-radius: 10px; color: #f2e8c9; font: 14px/1.35 Georgia, 'Times New Roman', serif; padding: 8px 12px;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.6); pointer-events: none; }
+  #bars { top: 12px; left: 12px; width: 230px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  .bar-row label { width: 46px; font-size: 12px; letter-spacing: 1px; color: #d8cba4; }
+  .bar { flex: 1; height: 12px; background: rgba(0,0,0,0.55); border-radius: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 6px; transition: width 0.2s; }
+  #hp-fill { background: linear-gradient(90deg, #c22e2e, #e8574a); width: 100%; }
+  #food-fill { background: linear-gradient(90deg, #c07a1e, #e8a83c); width: 100%; }
+  .bar i.low { animation: pulse 0.8s infinite alternate; }
+  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.6); } }
+  .bar-row b { width: 26px; text-align: right; font-size: 12px; }
+  #clockbox { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 240px; }
+  #day-label { font-size: 15px; letter-spacing: 1px; }
+  #clock { position: relative; height: 6px; margin-top: 7px; background: linear-gradient(90deg, #f2b04c, #e8e36a 45%, #e87a2e 70%, #2a3f6e); border-radius: 3px; }
+  #clock-dot { position: absolute; top: -4px; left: 25%; width: 13px; height: 13px; border-radius: 50%; transform: translateX(-50%);
+    background: #ffe08a; box-shadow: 0 0 8px #ffe08a; }
+  #clock-dot.moon { background: #dfe8ff; box-shadow: 0 0 8px #bcd0ff; }
+  #inv { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 340px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; background: rgba(16, 24, 14, 0.72);
+    border: 1px solid rgba(242, 232, 201, 0.25); border-radius: 14px; color: #f2e8c9;
+    font: 13px/1 Georgia, serif; padding: 5px 10px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+  .chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .chip b { color: #ffe08a; }
+  #toast { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); background: transparent; border: none;
+    font-size: 15px; color: #ffe9b0; opacity: 0; transition: opacity 0.3s; }
+  #toast.show { opacity: 1; }
+  #prompt { bottom: 54px; left: 50%; transform: translateX(-50%); font-size: 15px; white-space: nowrap; }
+  #controls { bottom: 12px; left: 12px; font-size: 12px; color: #cfc4a0; }
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(8, 12, 8, 0.62); color: #f2e8c9; font-family: Georgia, 'Times New Roman', serif; text-align: center; z-index: 5; }
+  .overlay h1 { font-size: 52px; margin: 0 0 8px; letter-spacing: 4px; color: #ffb347; text-shadow: 0 0 24px rgba(255, 150, 40, 0.55), 0 2px 4px rgba(0,0,0,0.8); }
+  .overlay p { font-size: 17px; margin: 6px 0; max-width: 520px; line-height: 1.5; }
+  .overlay .keys { font-size: 14px; color: #d8cba4; }
+  .overlay .go { margin-top: 18px; font-size: 15px; color: #ffe08a; letter-spacing: 1px; }
+  .hidden { display: none !important; }
+  #test-result { display: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720" aria-label="Emberwood: gather by day, build by dusk, survive the night"></canvas>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div id="bars" class="panel">
+    <div class="bar-row"><label>HEALTH</label><div class="bar"><i id="hp-fill"></i></div><b id="hp-num">100</b></div>
+    <div class="bar-row"><label>HUNGER</label><div class="bar"><i id="food-fill"></i></div><b id="food-num">100</b></div>
+  </div>
+  <div id="clockbox" class="panel">
+    <div id="day-label">Day 1 — Day</div>
+    <div id="clock"><div id="clock-dot" class="sun"></div></div>
+  </div>
+  <div id="inv"></div>
+  <div id="toast"></div>
+  <div id="prompt" class="panel">WASD — move · E — gather · 1/2/3 — craft</div>
+  <div id="controls" class="panel">WASD move · E gather · Q eat berry · 1 campfire · 2 torch · 3 spear · Click swing · M mute · P pause</div>
+  <div id="title-screen" class="overlay">
+    <h1>EMBERWOOD</h1>
+    <p>Gather by day. Build by dusk. Survive the night.</p>
+    <p class="keys">WASD to walk &nbsp;·&nbsp; E to gather wood, stone, berries &amp; fiber &nbsp;·&nbsp; 1 campfire, 2 torch, 3 spear<br>
+    Q to eat a berry &nbsp;·&nbsp; Click to swing your spear &nbsp;·&nbsp; Firelight holds the wisps off</p>
+    <p class="go">Click or press Enter to begin</p>
+  </div>
+  <div id="gameover-screen" class="overlay hidden">
+    <h1>THE NIGHT TOOK YOU</h1>
+    <p id="gameover-stats"></p>
+    <p class="go">Press R to try again</p>
+  </div>
+  <pre id="test-result"></pre>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
